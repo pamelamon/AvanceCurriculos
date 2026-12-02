@@ -38,19 +38,106 @@
   function formatBirthDate(value) {
     return dateParts(value) ? value.split('-').reverse().join('/') : '';
   }
+  const experienceMonths = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const validMonth = value => /^(0[1-9]|1[0-2])$/.test(value);
+  const validYear = value => /^(19|[2-9]\d)\d{2}$/.test(value);
+  function experiencePeriod(entry) {
+    const format=(month,year)=>validMonth(month)&&validYear(year)?`${experienceMonths[Number(month)-1].slice(0,3)}. ${year}`:'';
+    const start=format(entry.startMonth,entry.startYear);
+    const end=entry.isCurrent?'Atual':format(entry.endMonth,entry.endYear);
+    return start&&end?`${start} a ${end}`:start||(end?`Até ${end}`:'');
+  }
+  function experienceDateError(entry) {
+    if (![entry.startMonth,entry.startYear,entry.endMonth,entry.endYear,entry.isCurrent].some(Boolean)) return '';
+    if (!validMonth(entry.startMonth)||!validYear(entry.startYear)) return 'Selecione o mês e o ano de início da experiência.';
+    if (entry.isCurrent) return '';
+    if (!validMonth(entry.endMonth)||!validYear(entry.endYear)) return 'Selecione o mês e o ano de término ou marque Trabalho atualmente aqui.';
+    if (`${entry.endYear}-${entry.endMonth}`<`${entry.startYear}-${entry.startMonth}`) return 'O término da experiência não pode ser anterior ao início.';
+    return '';
+  }
   function empty(id) {
-    return { version: 2, id, personal: { name:'', birthDate:'', role:'', email:'', phone:'', city:'', summary:'', photo:'' }, experience:[], education:[], courses:[], technical:[], languages:[], personalSkillsText:'', theme:{ template:'principal', color:'#142b49' } };
+    return { version: 2, id, personal: { name:'', birthDate:'', role:'', email:'', phone:'', mobile:'', landline:'', messagePhone:'', messageContact:'', alternativeContactEnabled:false, city:'', state:'', municipality:'', neighborhood:'', summary:'', photo:'' }, experience:[], education:[], courses:[], technical:[], languages:[], personalSkillsText:'', competenciesText:'', theme:{ template:'principal', color:'#142b49' } };
+  }
+  function locationCity(personal) {
+    const state=window.BrazilLocations?.states.find(item=>item.uf===personal.state);
+    if (!state) return personal.city || '';
+    return state.cities.includes(personal.municipality)?`${personal.municipality}, ${state.uf}`:`${state.name} (${state.uf})`;
+  }
+  function locationText(personal) {
+    return [personal.neighborhood,locationCity(personal)].filter(Boolean).join(' · ');
+  }
+  function normalizeLocation(personal) {
+    const states=window.BrazilLocations?.states || [];
+    const comparable=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();
+    let state=states.find(item=>item.uf===personal.state.toUpperCase());
+    let city=personal.municipality;
+    if (!state && !personal.state && !city && personal.city) {
+      const legacy=personal.city.trim().match(/^(.+?)(?:\s*[,/–-]\s*|\s+)([a-z]{2})$/i);
+      if (legacy) {
+        const candidate=states.find(item=>item.uf===legacy[2].toUpperCase());
+        const match=candidate?.cities.find(name=>comparable(name)===comparable(legacy[1]));
+        if (match) { state=candidate; city=match; }
+      }
+    }
+    const municipality=state?.cities.find(name=>comparable(name)===comparable(city));
+    personal.state=state?.uf || '';
+    personal.municipality=municipality || '';
+    if (state) personal.city=locationCity(personal);
+  }
+  function educationPresentation(entry) {
+    if (entry.kind!=='Ensino médio') return entry;
+    const year=/^(19|[2-9]\d)\d{2}$/.test(entry.completionYear)?entry.completionYear:'';
+    const concluded=entry.status==='Concluído';
+    const interrupted=entry.status==='Interrompido';
+    return {...entry,course:'Ensino médio',
+      period:year&&!interrupted?`${concluded?'Conclusão':'Previsão de conclusão'}: ${year}`:'',
+      details:concluded?'':entry.schoolYear?`${interrupted?'Última série cursada: ':''}${entry.schoolYear}`:''};
   }
   function normalize(raw, id) {
     const result = empty(string(raw?.id, 100) || id);
-    for (const key of Object.keys(result.personal)) result.personal[key] = key === 'photo' ? photo(raw?.personal?.photo) : string(raw?.personal?.[key]);
+    for (const key of Object.keys(result.personal)) {
+      if (key==='alternativeContactEnabled') result.personal[key]=raw?.personal?.[key]===true;
+      else result.personal[key]=key==='photo'?photo(raw?.personal?.photo):string(raw?.personal?.[key]);
+    }
+    // Aproveite um contato adicional antigo sem apagar os dados anteriores.
+    // A marca explícita impede que um contato removido volte ao reabrir.
+    if (!Object.prototype.hasOwnProperty.call(raw?.personal || {},'alternativeContactEnabled')) {
+      if (!result.personal.messagePhone&&!result.personal.messageContact) result.personal.messagePhone=result.personal.mobile||result.personal.landline;
+      result.personal.alternativeContactEnabled=Boolean(result.personal.messagePhone||result.personal.messageContact);
+    }
     result.personal.name = result.personal.name.slice(0,120);
     result.personal.role = result.personal.role.slice(0,150);
-    const schemas = { experience:['role','company','period','activities'], education:['course','institution','status','period','details'], courses:['name','institution','duration','status'], technical:['name','level'], languages:['name','level'] };
+    normalizeLocation(result.personal);
+    const schemas = { experience:['role','company','period','activities','startMonth','startYear','endMonth','endYear'], education:['course','institution','status','period','details','kind','schoolYear','completionYear'], courses:['name','institution','duration','status'], technical:['name','level'], languages:['name','level','institution','year'] };
     for (const [group, keys] of Object.entries(schemas)) {
       if (Array.isArray(raw?.[group])) result[group] = raw[group].map(item => Object.fromEntries(keys.map(key => [key,string(item?.[key])])));
     }
-    result.personalSkillsText = string(raw?.personalSkillsText);
+    result.experience.forEach((entry,index)=>{
+      entry.isCurrent=raw.experience[index]?.isCurrent===true;
+      for (const key of ['startMonth','endMonth']) if (!validMonth(entry[key])) entry[key]='';
+      for (const key of ['startYear','endYear']) if (!validYear(entry[key])) entry[key]='';
+      // Períodos antigos em texto são preservados até a pessoa usar os seletores.
+      if ([entry.startMonth,entry.startYear,entry.endMonth,entry.endYear,entry.isCurrent].some(Boolean)) entry.period=experiencePeriod(entry);
+    });
+    result.education.forEach(entry=>{
+      if (entry.kind!=='Ensino médio') entry.kind='Outra formação';
+    });
+    // Converta os preenchimentos antigos apenas uma vez. Um campo vazio também
+    // é uma edição válida e não deve recuperar competências que foram apagadas.
+    const skillKey=name=>name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLocaleLowerCase('pt-BR').replace(/\s+/g,' ');
+    if (typeof raw?.competenciesText==='string') result.competenciesText=string(raw.competenciesText,30000);
+    else {
+      const previous=result.technical.filter(item=>item.name.trim());
+      const existingSkills=new Set(previous.map(item=>skillKey(item.name)));
+      const merged=previous.map(item=>[item.name.trim(),item.level.trim()].filter(Boolean).join(' — '));
+      for (const name of lines(raw?.personalSkillsText)) {
+        const key=skillKey(name);
+        if (!existingSkills.has(key)) { merged.push(name); existingSkills.add(key); }
+      }
+      result.competenciesText=merged.join('\n');
+    }
+    result.technical=[];
+    result.personalSkillsText='';
     if (templates.some(template => template.id === raw?.theme?.template)) result.theme.template = raw.theme.template;
     if (/^#[a-f\d]{6}$/i.test(raw?.theme?.color)) result.theme.color = raw.theme.color;
     return result;
@@ -153,30 +240,38 @@
     }
     if (p.email) contacts.push(`<li><div><span class="field-label label">E-mail</span><a class="contact-value value" href="mailto:${escape(p.email)}">${escape(p.email)}</a></div></li>`);
     if (p.phone) { let phone = p.phone.replace(/\D/g,''); if (phone.length===10||phone.length===11) phone='55'+phone; contacts.push(`<li><div><span class="field-label label">WhatsApp</span><a class="contact-value value whatsapp-link" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer">${escape(p.phone)}</a></div></li>`); }
-    if (p.city) contacts.push(`<li><div><span class="field-label label">Localização</span><span class="contact-value value">${escape(p.city)}</span></div></li>`);
+    if (p.alternativeContactEnabled&&p.messagePhone) {
+      let number=p.messagePhone.replace(/\D/g,'');
+      if (number.length===10||number.length===11) number='55'+number;
+      const contact=p.messageContact?` · Falar com ${escape(p.messageContact)}`:'';
+      contacts.push(`<li><div><span class="field-label label">Contato alternativo${contact}</span><a class="contact-value value" href="tel:+${number}">${escape(p.messagePhone)}</a></div></li>`);
+    }
+    const location=locationText(p);
+    if (location) contacts.push(`<li><div><span class="field-label label">Localização</span><span class="contact-value value">${escape(location)}</span></div></li>`);
     const contactSection = contentSection('contato',age!==null?'Dados pessoais':'Contato',contacts.length?`<ul class="contact-list contacts">${contacts.join('')}</ul>`:'','Seus contatos aparecerão aqui.','contact-card');
-    const about = contentSection('sobre','Perfil profissional',p.summary?`<p>${escape(p.summary).replace(/\n/g,'<br>')}</p>`:'','Seu resumo profissional aparecerá aqui.','objective-card');
-    const technical = data.technical.filter(item=>item.name.trim()).map(item=>`<li><span>${escape(item.name)}</span><span class="level">${escape(item.level)}</span></li>`).join('');
-    const techSection = contentSection('habilidades','Habilidades técnicas',technical?`<ul class="technical-list skills">${technical}</ul>`:'','Inclua suas habilidades no formulário.');
-    const personal = lines(data.personalSkillsText).map(item=>`<li>${escape(item)}</li>`).join('');
-    const personalSection = personal ? section('pessoais','Habilidades pessoais',`<ul class="skill-tags tags">${personal}</ul>`) : '';
-    const languages = data.languages.filter(item=>item.name.trim()).map(item=>`<li><span>${escape(item.name)}</span><span class="level">${escape(item.level)}</span></li>`).join('');
+    const competencies = string(data.competenciesText,30000).split(/\r?\n/).map(item=>item.trim()).filter(Boolean).map(item=>`<li><span>${escape(item)}</span></li>`).join('');
+    const techSection = contentSection('habilidades','Competências e habilidades',competencies?`<ul class="technical-list skills">${competencies}</ul>`:'','Escreva suas competências e habilidades no formulário.');
+    const languages = data.languages.filter(item=>item.name.trim()).map(item=>{
+      const training=[item.institution.trim(),item.year.trim()].filter(Boolean).map(escape).join(' · ');
+      return `<li class="language-item"><div class="language-main"><span>${escape(item.name)}</span>${item.level?`<span class="level">${escape(item.level)}</span>`:''}</div>${training?`<span class="language-training">${training}</span>`:''}</li>`;
+    }).join('');
     const languageSection = languages ? section('idiomas','Idiomas',`<ul class="language-list languages">${languages}</ul>`) : '';
     const experience = data.experience.filter(item=>[item.role,item.company,item.period,item.activities].some(text=>text.trim())).map(item=>`<article class="experience first-opportunity veterinary-experience"><div><h3>${value(item.role,'Cargo ou função')}</h3>${item.company||item.period?`<p class="experience-meta">${[item.company,item.period].filter(Boolean).map(escape).join(' · ')}</p>`:''}${lines(item.activities).length?`<ul class="experience-tasks">${lines(item.activities).map(activity=>`<li>${escape(activity)}</li>`).join('')}</ul>`:''}</div></article>`).join('');
     const experienceSection = contentSection('experiencia','Experiência profissional',experience,'As experiências que você adicionar aparecerão aqui.');
-    const education = data.education.filter(item=>[item.course,item.institution,item.period,item.details].some(text=>text.trim())).map(item=>`<article class="education-entry education"><div class="entry-heading entry-title"><h3>${value(item.course,'Curso ou formação')}</h3>${item.status?`<span class="badge">${escape(item.status)}</span>`:''}</div>${item.institution?`<p class="institution">${escape(item.institution)}</p>`:''}${item.period||item.details?`<p class="entry-detail details">${[item.period,item.details].filter(Boolean).map(escape).join(' · ')}</p>`:''}</article>`).join('');
+    const education = data.education.map(educationPresentation).filter(item=>[item.course,item.institution,item.period,item.details].some(text=>text.trim())).map(item=>`<article class="education-entry education"><div class="entry-heading entry-title"><h3>${value(item.course,'Curso ou formação')}</h3>${item.status?`<span class="badge">${escape(item.status)}</span>`:''}</div>${item.institution?`<p class="institution">${escape(item.institution)}</p>`:''}${item.period||item.details?`<p class="entry-detail details">${[item.period,item.details].filter(Boolean).map(escape).join(' · ')}</p>`:''}</article>`).join('');
     const educationSection = contentSection('formacao','Formação acadêmica',education,'Informe o curso, a instituição e a situação da sua formação.');
     const courses = data.courses.filter(item=>[item.name,item.institution,item.duration].some(text=>text.trim())).map(item=>`<article class="course-entry course"><div class="course-info"><h3>${value(item.name,'Nome do curso')}</h3>${item.institution||item.duration?`<p>${[item.institution,item.duration].filter(Boolean).map(escape).join(' · ')}</p>`:''}${item.status?`<span class="course-status badge">${escape(item.status)}</span>`:''}</div></article>`).join('');
     const coursesSection = courses ? section('cursos','Cursos e qualificações',courses,'courses-card') : '';
     const avatar = p.photo ? `<img class="resume-photo" src="${p.photo}" alt="Foto de ${escape(p.name)}">` : `<div class="initials">${initials(p.name)}</div>`;
     const monogram = p.photo ? `<img src="${p.photo}" alt="">` : initials(p.name);
-    const header = classic ? `<header class="hero"><div class="hero-content"><h1>${value(p.name,'Seu nome completo')}</h1>${p.role||draft?`<p class="hero-role">${value(p.role,'Seu cargo ou área de atuação')}</p>`:''}</div><div class="hero-identity"><div class="photo-editor"><div class="portrait">${avatar}</div></div></div></header>` : `<header class="identity"><div class="monogram" aria-hidden="true">${monogram}</div><h1>${value(p.name,'Seu nome completo')}</h1>${p.role||draft?`<p class="role">${value(p.role,'Seu cargo ou área de atuação')}</p>`:''}${p.city?`<p class="location">${escape(p.city)}</p>`:''}</header>`;
-    const sidebar = `<aside class="sidebar" aria-label="Perfil e competências">${contactSection}${classic?about:''}${techSection}${personalSection}${languageSection}</aside>`;
-    const main = `<main class="${classic?'main-content':'trajectory'}">${classic?'':about}${experienceSection}${educationSection}${coursesSection}</main>`;
+    const header = classic ? `<header class="hero"><div class="hero-content"><h1>${value(p.name,'Seu nome completo')}</h1></div><div class="hero-identity"><div class="photo-editor"><div class="portrait">${avatar}</div></div></div></header>` : `<header class="identity"><div class="monogram" aria-hidden="true">${monogram}</div><h1>${value(p.name,'Seu nome completo')}</h1>${location?`<p class="location">${escape(location)}</p>`:''}</header>`;
+    const sidebar = `<aside class="sidebar" aria-label="Contato e competências">${contactSection}${techSection}${languageSection}</aside>`;
+    const main = `<main class="${classic?'main-content':'trajectory'}">${experienceSection}${educationSection}${coursesSection}</main>`;
     const body = classic ? `<div class="page-width">${header}<div class="content-layout">${sidebar}${main}</div></div>` : `<div class="resume">${header}${sidebar}${main}</div>`;
     let css = window.ResumeExportStyles?.[data.theme.template] || '';
     if (!classic) css = stripPrint(css);
     css += themeStyles(data) + printStyles(data.theme.template) + `.experience+.experience{margin-top:24px}.education+.education{margin-top:23px}.sidebar .section-heading{display:block;margin-bottom:18px;padding:0;border:0}.sidebar .objective-card .section-heading{display:none}.monogram .initials{font:inherit;letter-spacing:inherit}.resume .sidebar h2{margin-bottom:8px}`;
+    css += `.language-list .language-item,.languages .language-item{display:block;break-inside:avoid}.language-main{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;min-width:0}.language-main>span{overflow-wrap:anywhere}.language-training{display:block;margin-top:4px;font-size:.9em;line-height:1.5;overflow-wrap:anywhere}.language-main>.level{font-size:.9em}`;
     // A prévia usa as mesmas medidas e a mesma tipografia da impressão.
     css += `@media all{${printLayout(classic ? window.ResumeExportStyles.principal : printStyles(data.theme.template))}}`;
     if (classic) css += '.hero-content,.hero-identity{min-height:61mm}';
@@ -184,5 +279,5 @@
     css += `html,body{margin:0;padding:0;min-height:0;border:0;background:white}body{width:100%}.resume-sheet{position:relative;width:210mm;height:296.8mm;margin:0 auto;overflow:hidden;background:white}.resume-content{position:absolute;top:0;left:50%;width:calc(210mm / var(--resume-scale,1));transform:translateX(-50%) scale(var(--resume-scale,1));transform-origin:top center;overflow-wrap:anywhere}.resume-content>.page-width{width:100%;min-height:var(--resume-min-height,0px);grid-template-columns:minmax(0,70fr) minmax(0,140fr)}.resume-content>.resume{width:100%;grid-template-columns:${columns[data.theme.template]||'1fr 1fr'};box-decoration-break:slice;-webkit-box-decoration-break:slice}.resume-compact .experience+.experience{margin-top:12px}.resume-compact .experience-tasks{margin-top:2mm;line-height:1.45}.resume-compact .experience-tasks li+li{margin-top:1mm}.resume-compact .experience h3{margin-bottom:1mm}.resume-compact .experience-meta{margin-top:1mm;line-height:1.4}.resume-compact .trajectory>section+section{margin-top:3mm}.resume-compact .main-content>.card+.card{margin-top:4mm}@media print{html,body{width:210mm;height:296.8mm;overflow:hidden}.resume-sheet{margin:0;break-inside:avoid;page-break-inside:avoid}.resume-content{break-inside:avoid;page-break-inside:avoid}}`;
     return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="${data.theme.color}"><title>${escape(p.name||'Seu currículo')} | Currículo</title><style>${css}</style></head><body><div class="resume-sheet"><div class="resume-content">${body}</div></div></body></html>`;
   }
-  window.CurriculoTemplates = Object.freeze({ templates, colors, empty, normalize, build, fitPage, initials, photo, escape, today, ageOn, formatBirthDate });
+  window.CurriculoTemplates = Object.freeze({ templates, colors, empty, normalize, build, fitPage, initials, photo, escape, today, ageOn, formatBirthDate, experienceMonths, experiencePeriod, experienceDateError, educationPresentation, locationCity, locationText });
 })();

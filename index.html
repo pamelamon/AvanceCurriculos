@@ -5,17 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Crie seu currículo: preencha seus dados, escolha entre modelos e cores e exporte a versão atualizada para PDF.">
   <meta name="theme-color" content="#142b49">
-  <title>Criador de currículos</title>
+  <title>AVANCE | Criador de currículos</title>
   <link rel="stylesheet" href="assets/css/criador.css">
   <script src="assets/js/estilos-exportacao.js" defer></script>
+  <script src="assets/js/localidades-br.js" defer></script>
+  <script src="assets/js/idiomas.js" defer></script>
+  <script src="assets/js/seletor-busca.js" defer></script>
   <script src="assets/js/modelos.js" defer></script>
   <script src="assets/js/criador.js" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#editor-form">Pular para o formulário</a>
   <header class="app-header">
-    <a href="#" class="app-brand" aria-label="Criador de currículos"><span class="brand-mark" aria-hidden="true">c.</span><span>currículo<span class="brand-light">digital</span></span></a>
-    <div class="document-picker"><label class="sr-only" for="resume-picker">Currículo salvo neste navegador</label><select id="resume-picker"></select><button type="button" class="button button-quiet" data-app-action="new">Novo currículo</button></div>
+    <a href="#" class="app-brand" aria-label="AVANCE — página inicial"><img class="brand-logo" src="assets/images/logo-avance.png" alt="AVANCE. Crie seu currículo. Avance na sua carreira." width="1774" height="887" decoding="async"></a>
+    <div class="document-picker"><label class="sr-only" for="resume-picker">Currículo salvo neste navegador</label><select id="resume-picker"></select><button type="button" class="button" data-app-action="manage">Meus currículos</button><button type="button" class="button button-quiet" data-app-action="new">Novo currículo</button></div>
   </header>
   <main class="app-main">
     <section class="workspace-heading" aria-labelledby="app-title">
@@ -43,10 +46,21 @@
             <label class="field">Nome completo <span class="required">*</span><input id="full-name" name="name" data-bind="personal.name" autocomplete="name" placeholder="Seu nome completo" maxlength="120" required></label>
             <div class="field-row"><label class="field">Data de nascimento<input id="personal-birth-date" type="date" data-bind="personal.birthDate" autocomplete="bday" aria-describedby="age-hint"></label><label class="field">Idade<input id="personal-age" type="number" min="0" readonly placeholder="Automática" aria-describedby="age-hint"></label></div>
             <p id="age-hint" class="field-hint">A idade é calculada automaticamente pela data de nascimento. O preenchimento é opcional.</p>
-            <label class="field">Cargo ou área de atuação<input data-bind="personal.role" autocomplete="organization-title" placeholder="Ex.: Auxiliar de veterinária" maxlength="150"></label>
             <div class="field-row"><label class="field">E-mail<input id="personal-email" type="email" data-bind="personal.email" autocomplete="email" placeholder="Seu e-mail" maxlength="160"></label><label class="field">WhatsApp com DDD<input id="personal-phone" type="tel" data-bind="personal.phone" autocomplete="tel" placeholder="(00) 00000-0000" maxlength="30"></label></div>
-            <label class="field">Cidade e estado<input data-bind="personal.city" autocomplete="address-level2" placeholder="Sua cidade e UF" maxlength="120"></label>
-            <label class="field">Resumo profissional<textarea data-bind="personal.summary" rows="5" placeholder="Conte sua experiência, suas qualidades e a oportunidade que procura." maxlength="5000"></textarea></label>
+            <button class="button button-add" type="button" id="add-alternative-contact" data-app-action="add-alternative-contact" aria-controls="alternative-contact">Adicionar contato alternativo</button>
+            <div class="extra-contacts" id="alternative-contact" hidden>
+              <div class="entry-head"><strong>Contato alternativo</strong><button class="remove-entry" type="button" data-app-action="remove-alternative-contact">Remover contato alternativo</button></div>
+              <label class="field">Telefone alternativo com DDD<input id="personal-alternative-phone" type="tel" data-bind="personal.messagePhone" autocomplete="off" placeholder="(00) 00000-0000" maxlength="30"></label>
+              <label class="field">Falar com (opcional)<input data-bind="personal.messageContact" autocomplete="off" placeholder="Nome de quem recebe o recado" maxlength="120"></label>
+            </div>
+            <fieldset class="location-fields"><legend>Onde você mora</legend>
+              <label class="field">Estado / UF<select id="personal-state" data-bind="personal.state" data-searchable="state" data-placeholder="Digite o estado ou a UF" autocomplete="address-level1"><option value="">Selecione a UF</option></select></label>
+              <label class="field"><span id="personal-city-label">Cidade</span><select id="personal-municipality" data-bind="personal.municipality" data-searchable="city" data-placeholder="Digite o nome da cidade" autocomplete="address-level2" aria-describedby="location-status" disabled><option value="">Selecione a UF primeiro</option></select></label>
+              <p id="location-status" class="field-hint" role="status" aria-live="polite">Selecione a UF para ver as cidades daquele estado.</p>
+              <label class="field">Bairro (opcional)<input data-bind="personal.neighborhood" autocomplete="address-level3" placeholder="Nome do bairro" maxlength="120"></label>
+              <p class="field-hint">Escolha a UF para ver as cidades. Cidade e estado já são suficientes; não é necessário informar rua ou número.</p>
+              <p id="location-legacy" class="field-hint" hidden></p>
+            </fieldset>
             <p class="field-hint">O nome é obrigatório para baixar ou exportar. Os demais campos são opcionais.</p>
             <button class="button button-primary button-next" type="button" data-go-step="experience">Continuar preenchendo</button>
           </section>
@@ -57,16 +71,16 @@
             <button class="button button-primary button-next" type="button" data-go-step="education">Continuar para formação</button>
           </section>
           <section id="panel-education" class="form-panel" role="tabpanel" aria-labelledby="education-title" hidden>
-            <div class="panel-heading"><h2 id="education-title">Formação e cursos</h2><p>Inclua sua instituição de ensino e a situação de cada curso.</p></div>
+            <div class="panel-heading"><h2 id="education-title">Formação e cursos</h2><p>Adicione sua formação e escolha Ensino médio para preencher os dados básicos da escola.</p></div>
             <h3 class="form-subtitle">Formação acadêmica</h3><div id="education-list" class="entry-list"></div><button class="button button-add" type="button" data-add="education">Adicionar formação</button>
             <h3 class="form-subtitle separated">Cursos complementares</h3><div id="courses-list" class="entry-list"></div><button class="button button-add" type="button" data-add="courses">Adicionar curso</button>
             <button class="button button-primary button-next" type="button" data-go-step="skills">Continuar para competências</button>
           </section>
           <section id="panel-skills" class="form-panel" role="tabpanel" aria-labelledby="skills-title" hidden>
-            <div class="panel-heading"><h2 id="skills-title">Suas competências</h2><p>Mostre o que sabe fazer e como costuma trabalhar.</p></div>
-            <h3 class="form-subtitle">Habilidades técnicas</h3><div id="technical-list" class="entry-list"></div><button class="button button-add" type="button" data-add="technical">Adicionar habilidade</button>
-            <label class="field separated">Habilidades pessoais<textarea id="personal-skills" data-bind="personalSkillsText" rows="4" placeholder="Uma habilidade por linha.&#10;Organização&#10;Comunicação&#10;Trabalho em equipe" maxlength="3000"></textarea></label>
-            <h3 class="form-subtitle separated">Idiomas</h3><div id="languages-list" class="entry-list"></div><button class="button button-add" type="button" data-add="languages">Adicionar idioma</button>
+            <div class="panel-heading"><h2 id="skills-title">Competências e idiomas</h2><p>Conte o que você sabe fazer e quais são suas qualidades.</p></div>
+            <label class="field" for="competencies-text">Competências e habilidades<textarea id="competencies-text" data-bind="competenciesText" rows="6" maxlength="30000" aria-describedby="competencies-hint" placeholder="Ex.:&#10;Facilidade para trabalhar em equipe&#10;Organização e responsabilidade&#10;Conhecimento em Excel"></textarea></label>
+            <p class="field-hint" id="competencies-hint">Escreva com suas palavras. Se quiser, coloque uma competência ou habilidade por linha.</p>
+            <h3 class="form-subtitle separated">Idiomas</h3><p class="field-hint">Busque pelo nome em português, como Inglês ou Espanhol. Ao buscar “mexicano”, escolha Espanhol (México).</p><div id="languages-list" class="entry-list"></div><button class="button button-add" type="button" data-add="languages">Adicionar idioma</button>
             <button class="button button-primary button-next" type="button" data-go-step="design">Escolher modelo e cores</button>
           </section>
           <section id="panel-design" class="form-panel" role="tabpanel" aria-labelledby="design-title" hidden>
@@ -77,12 +91,31 @@
             <button class="button button-primary button-next" type="button" data-app-action="view">Visualizar meu currículo</button>
           </section>
         </form>
-        <div class="editor-footer">Alterações salvas automaticamente neste navegador.</div>
+        <div class="editor-footer"><p id="autosave-status">Preparando o salvamento automático…</p></div>
       </section>
       <section class="preview-panel" aria-labelledby="preview-title"><div class="preview-heading"><div><h2 id="preview-title">Seu currículo, em tempo real</h2><p id="preview-caption">Clássico · Azul-marinho</p></div><span class="preview-badge">PRÉVIA</span></div><div class="preview-stage"><div class="preview-canvas"><iframe id="resume-preview" title="Prévia do currículo" sandbox="allow-same-origin allow-modals"></iframe></div></div><p class="preview-note">Ajuste automático para uma folha A4. Quanto mais conteúdo, menor será o tamanho dos textos.</p></section>
     </div>
   </main>
   <dialog id="preview-dialog"><div class="dialog-header"><h2>Visualização do currículo</h2><div><button class="button button-primary" type="button" data-app-action="pdf">Exportar PDF</button><button class="button" type="button" data-app-action="close-preview">Voltar à edição</button></div></div><div class="preview-stage modal-stage"><div class="preview-canvas"><iframe id="full-preview" title="Currículo em visualização ampliada" sandbox="allow-same-origin allow-modals"></iframe></div></div></dialog>
+  <!-- Gerenciamento dos currículos guardados neste navegador. -->
+  <dialog id="library-dialog" class="library-dialog" aria-labelledby="library-title" aria-describedby="library-description">
+    <div class="dialog-header"><h2 id="library-title" tabindex="-1">Meus currículos</h2><button class="button" type="button" data-app-action="close-library" autofocus>Fechar</button></div>
+    <div class="library-content">
+      <p id="library-description">Abra um currículo para continuar editando ou exclua os que não precisa mais.</p>
+      <p id="library-count" class="library-count"></p>
+      <ul id="resume-library" class="resume-library" aria-label="Currículos salvos"></ul>
+      <p id="library-empty" class="library-empty" hidden>Nenhum currículo salvo. Feche esta janela e preencha o formulário ou escolha Novo currículo para começar.</p>
+      <p class="library-note">Esta lista mostra os currículos salvos neste navegador. Excluir aqui não apaga arquivos HTML ou PDFs já baixados.</p>
+    </div>
+  </dialog>
+  <dialog id="delete-resume-dialog" class="delete-dialog" aria-labelledby="delete-resume-title" aria-describedby="delete-resume-description">
+    <div class="delete-content">
+      <h2 id="delete-resume-title">Excluir currículo?</h2>
+      <p id="delete-resume-description">O currículo <strong id="delete-resume-name"></strong> será removido deste navegador. Esta ação não pode ser desfeita.</p>
+      <p id="delete-resume-error" class="delete-error" role="alert" hidden></p>
+      <div class="delete-actions"><button class="button" type="button" data-app-action="cancel-delete" autofocus>Cancelar</button><button class="button button-danger" type="button" data-app-action="confirm-delete">Excluir currículo</button></div>
+    </div>
+  </dialog>
   <noscript><p class="noscript">Ative o JavaScript no navegador para preencher e personalizar o currículo.</p></noscript>
 </body>
 </html>
